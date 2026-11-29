@@ -43,6 +43,24 @@ Source images and the page indicator are adapted from
 `deepin-installer-reborn` (GPL-3.0-or-later); the original copyright notices
 are retained in the affected files.
 
+## Screenshots
+
+The images below show the full-screen, wallpaper-based installer used by GXDE OS 25 (lizhi), a distribution that brands Calamares for its own installation flow.
+
+### Welcome
+
+![Welcome page](docs/screenshots/welcome.png)
+
+### Location
+
+![Location page](docs/screenshots/locale.png)
+
+### User
+
+![User page](docs/screenshots/users.png)
+
+## Target Audience
+
 ## Compatibility: use customized modules and branding
 
 > **Important:** this fork is **not drop-in compatible** with official

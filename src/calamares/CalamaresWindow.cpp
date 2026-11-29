@@ -663,6 +663,18 @@ CalamaresWindow::initFullscreenUI()
     m_background->setObjectName( "deepinBackground" );
     m_background->setScaledContents( false );
 
+    // deepin-installer style: boots started with gxde-installer on the
+    // kernel command line run the installer without a desktop session;
+    // closing it reboots the machine instead of returning to a desktop
+    // that is not running.
+    {
+        QFile cmdline( QStringLiteral( "/proc/cmdline" ) );
+        if ( cmdline.open( QIODevice::ReadOnly ) )
+        {
+            m_cmdlineInstaller = cmdline.readAll().contains( "gxde-installer" );
+        }
+    }
+
     m_viewManager = Calamares::ViewManager::instance( this );
     // No side panels in the deepin shell; pages span the whole window
     m_viewManager->setPanelSides( {} );
@@ -815,6 +827,19 @@ CalamaresWindow::initFullscreenUI()
 
     setStyleSheet( Calamares::Branding::instance()->stylesheet() );
 
+    // cmdline-installer mode: closing the installer reboots the machine
+    if ( m_cmdlineInstaller )
+    {
+        connect( qApp,
+                 &QCoreApplication::aboutToQuit,
+                 this,
+                 [ this ]()
+                 {
+                     QProcess::startDetached( QStringLiteral( "systemctl" ),
+                                              { QStringLiteral( "start" ), QStringLiteral( "reboot.target" ) } );
+                 } );
+    }
+
     // View steps may open internal editor pages (e.g. the partition
     // editor); hook them all so the shell can hide back/next then
     const int steps = m_viewManager->viewSteps().count();
@@ -916,7 +941,7 @@ CalamaresWindow::updateFullscreenPage()
     m_indicatorWrapper->setVisible( !last );
     m_backButton->setVisible( !executing && !last && !m_internalPageActive );
     m_nextButton->setVisible( !executing && !last && !m_internalPageActive );
-    m_continueButton->setVisible( last );
+    m_continueButton->setVisible( last && !m_cmdlineInstaller );
     m_restartButton->setVisible( last );
     m_navRow->setVisible( !executing );
 }

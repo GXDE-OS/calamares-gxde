@@ -80,6 +80,9 @@ private:
     bool m_fullscreenMode = false;
     ///@brief A view step has an internal editor page open (hide back/next).
     bool m_internalPageActive = false;
+    ///@brief Started from the kernel command line (gxde-installer): a
+    /// close/restart reboots the machine instead of returning to the desktop.
+    bool m_cmdlineInstaller = false;
 
     // Fullscreen (deepin) shell widgets
     QLabel* m_background = nullptr;
