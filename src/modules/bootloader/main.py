@@ -607,19 +607,21 @@ def run_grub_mkconfig(partitions, output_file):
         check_target_env_call([libcalamares.job.configuration["grubMkconfig"], "-o", output_file])
 
 
-def run_grub_install(fw_type, partitions, efi_directory, install_hybrid_grub):
+def run_grub_install(fw_type, partitions, efi_directory, install_hybrid_grub, removable_fallback=False):
     """
     Runs grub-install in the target environment
 
     :param fw_type: A string which is "efi" for UEFI installs.  Any other value results in a BIOS install
     :param partitions: The partitions list from global storage
     :param efi_directory: The path of the efi directory relative to the root of the install
+    :param install_hybrid_grub: Whether hybrid BIOS+UEFI GRUB installation is enabled
+    :param removable_fallback: When True, install the UEFI removable-media fallback without touching NVRAM
     :return:
     """
 
     is_zfs = any([is_zfs_root(partition) for partition in partitions])
     # zfs needs an environment variable set for grub
-    if is_zfs:
+    if is_zfs and not removable_fallback:
         check_target_env_call(["sh", "-c", "echo ZPOOL_VDEV_NAME_PATH=1 >> /etc/environment"])
 
     if fw_type == "efi":
@@ -627,19 +629,28 @@ def run_grub_install(fw_type, partitions, efi_directory, install_hybrid_grub):
         efi_bootloader_id = efi_label(efi_directory)
         efi_target, efi_grub_file, efi_boot_file = get_grub_efi_parameters()
 
-        grubinstall_command = [
-            libcalamares.job.configuration["grubInstall"],
-            "--target=" + efi_target,
-            "--efi-directory=" + efi_directory,
-            "--bootloader-id=" + efi_bootloader_id,
-            "--force"]
+        if removable_fallback:
+            grubinstall_command = [
+                libcalamares.job.configuration["grubInstall"],
+                "--target=" + efi_target,
+                "--efi-directory=" + efi_directory,
+                "--removable",
+                "--no-nvram",
+                "--force"]
+        else:
+            grubinstall_command = [
+                libcalamares.job.configuration["grubInstall"],
+                "--target=" + efi_target,
+                "--efi-directory=" + efi_directory,
+                "--bootloader-id=" + efi_bootloader_id,
+                "--force"]
 
-        if efi_target == "arm64-efi":
-            # Many ARM64 boards ship incomplete UEFI firmware without
-            # writable NVRAM or usable EFI variables.  Installing to the
-            # removable-media path (EFI/BOOT/BOOTAA64.EFI) avoids creating
-            # an NVRAM boot entry, which would otherwise fail.
-            grubinstall_command.insert(-1, "--removable")
+            if efi_target == "arm64-efi":
+                # Many ARM64 boards ship incomplete UEFI firmware without
+                # writable NVRAM or usable EFI variables.  Installing to the
+                # removable-media path (EFI/BOOT/BOOTAA64.EFI) avoids creating
+                # an NVRAM boot entry, which would otherwise fail.
+                grubinstall_command.insert(-1, "--removable")
 
         if is_zfs:
             # Needs environment to be set for GRUB, so go via the shell
@@ -741,13 +752,12 @@ def install_grub(efi_directory, fw_type, install_hybrid_grub):
                 libcalamares.utils.debug(
                     "  .. grub-install --removable already installed '{!s}' fallback firmware".format(efi_boot_file))
             else:
+                # Install the fallback bootloader via grub-install --removable --no-nvram
+                # instead of copying only grub*.efi. Signed GRUB binaries cannot embed a
+                # custom prefix and require a companion grub.cfg (plus shimx64.efi for
+                # Secure Boot) in EFI/BOOT/ to avoid dropping to the grub> prompt.
                 libcalamares.utils.debug("  .. installing '{!s}' fallback firmware".format(efi_boot_file))
-                efi_file_source = os.path.join(install_efi_directory_firmware,
-                                               efi_bootloader_id,
-                                               efi_grub_file)
-                efi_file_target = os.path.join(install_efi_boot_directory, efi_boot_file)
-
-                shutil.copy2(efi_file_source, efi_file_target)
+                run_grub_install("efi", partitions, efi_directory, install_hybrid_grub, removable_fallback=True)
     if fw_type == "bios" or install_hybrid_grub:
         libcalamares.utils.debug("Bootloader: grub (bios)")
         run_grub_install("bios", partitions, efi_directory, install_hybrid_grub)
